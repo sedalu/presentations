@@ -1,0 +1,4 @@
+export:
+  dimensions:
+    columns: 100
+    rows: 28

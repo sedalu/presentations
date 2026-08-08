@@ -1,0 +1,3 @@
+[tools]
+"aqua:mfontanini/presenterm" = "0.16.1"
+"conda:weasyprint" = "69.0"
