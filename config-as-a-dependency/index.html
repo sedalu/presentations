@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Config as a dependency</title>
+    <link rel="stylesheet" href="deck.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" />
+        </marker>
+      </defs>
+    </svg>
+    <main class="deck">
+      <!-- 1 -->
+      <section class="slide center">
+        <p class="kicker">mise · packslip · Renovate</p>
+        <h1>Config as a dependency</h1>
+        <p class="sub">Shipping shared standards as signed, pinned releases</p>
+        <p class="small">Seth Lumnah</p>
+        <aside class="notes">
+          <p>
+            Every team with more than a handful of repos ends up with a "standards" repo:
+            lint configs, CI workflows, task definitions.
+          </p>
+          <p>
+            This talk is about how to get those files into every repo,
+            and keep them there,
+            the same way we already get tools into every repo:
+            by pinning a version.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 2 -->
+      <section class="slide">
+        <h2>The problem: copies drift</h2>
+        <div class="cols wide-left grow">
+          <ul>
+            <li>Every repo starts from <em>copies</em> of the shared configs</li>
+            <li data-step>A change reaches a repo only when someone copies it again</li>
+            <li data-step>One pull request <em>per repo</em>, per change</li>
+            <li data-step>…against copies that have drifted from the file the change was written for</li>
+          </ul>
+          <svg class="diagram" viewBox="-40 -2 520 404" role="img" aria-label="One standards repo copied into many repos, each slightly different">
+            <rect class="box hot" x="130" y="10" width="180" height="60" rx="10" />
+            <text class="label" x="220" y="47" text-anchor="middle">standards</text>
+            <path class="arrow dashed" d="M170,72 L70,170" />
+            <path class="arrow dashed" d="M220,72 L220,170" />
+            <path class="arrow dashed" d="M270,72 L370,170" />
+            <rect class="box" x="10" y="175" width="120" height="56" rx="10" />
+            <text x="70" y="210" text-anchor="middle">repo A</text>
+            <rect class="box" x="160" y="175" width="120" height="56" rx="10" />
+            <text x="220" y="210" text-anchor="middle">repo B</text>
+            <rect class="box" x="310" y="175" width="120" height="56" rx="10" />
+            <text x="370" y="210" text-anchor="middle">repo C</text>
+            <text class="note" x="70" y="262" text-anchor="middle">copied in March</text>
+            <text class="note" x="220" y="262" text-anchor="middle">hand-edited</text>
+            <text class="note" x="370" y="262" text-anchor="middle">never updated</text>
+            <text class="note" x="220" y="340" text-anchor="middle">"which version do you have?"</text>
+          </svg>
+        </div>
+        <aside class="notes">
+          <p>The copy-paste model works on day one and decays from then on.</p>
+          <p>
+            Nobody can answer "which version of the lint config does this repo have?"
+            without diffing it,
+            and the diff mixes the repo's real local changes with plain staleness.
+          </p>
+          <p>A fix to the standards becomes a campaign of pull requests.</p>
+        </aside>
+      </section>
+
+      <!-- 3 -->
+      <section class="slide center">
+        <h2>The idea: pin config like a tool</h2>
+        <p class="sub">We already solved this for binaries.</p>
+        <div class="cols">
+          <pre><code><span class="c"># a tool</span>
+[tools]
+golangci-lint = <span class="s">"2.15.0"</span>
+
+<span class="c"># the files that configure it</span>
+[tools.<span class="s">"packslip:…/standards/go"</span>]
+version = <span class="s">"0.1.0"</span></code></pre>
+          <ul class="small">
+            <li>A repo <strong>names</strong> the units it takes, and their versions</li>
+            <li data-step><code>mise install</code> puts the files in place</li>
+            <li data-step>An update is a <strong>one-line diff</strong> to a pin</li>
+            <li data-step>The lockfile records the exact bytes</li>
+          </ul>
+        </div>
+        <aside class="notes">
+          <p>
+            mise already pins every tool a repo runs,
+            locks its digest,
+            and installs the same bytes on every laptop and in CI.
+          </p>
+          <p>
+            The idea is to treat the config files as just another tool:
+            a release you pin,
+            whose install step happens to copy files into the repo instead of putting a binary on PATH.
+          </p>
+          <p>The rest of the talk is what it takes to make that real and safe.</p>
+        </aside>
+      </section>
+
+      <!-- stack -->
+      <section class="slide">
+        <h2>The stack</h2>
+        <p class="legend">
+          <span class="swatch core"></span>core
+          <span class="swatch swap"></span>fungible: swap in your own
+          <span class="swatch opt"></span>optional
+        </p>
+        <svg class="diagram grow" viewBox="-2 -2 1124 456" role="img" aria-label="The components, from the standards repo through release, storage and the front end, to mise and Renovate in each repo">
+            <rect class="box swap" x="0" y="0" width="190" height="90" rx="12" />
+            <text class="label" x="95" y="34" text-anchor="middle">standards repo</text>
+            <text class="note" x="95" y="60" text-anchor="middle">Forgejo</text>
+            <rect class="box swap" x="250" y="0" width="240" height="90" rx="12" />
+            <text class="label" x="370" y="34" text-anchor="middle">release job</text>
+            <text class="note" x="370" y="60" text-anchor="middle">Forgejo Actions</text>
+            <text class="note" x="370" y="82" text-anchor="middle">git-cliff</text>
+            <rect class="box core" x="550" y="0" width="190" height="90" rx="12" />
+            <text class="label" x="645" y="34" text-anchor="middle">packslip</text>
+            <text class="note" x="645" y="60" text-anchor="middle">signs each release</text>
+            <rect class="box swap" x="800" y="0" width="320" height="90" rx="12" />
+            <text class="label" x="960" y="34" text-anchor="middle">artifact store</text>
+            <text class="note" x="960" y="60" text-anchor="middle">OpenArtifact</text>
+            <rect class="box swap" x="250" y="150" width="240" height="90" rx="12" />
+            <text class="label" x="370" y="184" text-anchor="middle">signing key</text>
+            <text class="note" x="370" y="210" text-anchor="middle">fnox → CI secret</text>
+            <rect class="box opt" x="550" y="150" width="190" height="90" rx="12" />
+            <text class="label" x="645" y="184" text-anchor="middle">transparency log</text>
+            <text class="note" x="645" y="210" text-anchor="middle">Sigstore</text>
+            <rect class="box swap" x="800" y="150" width="320" height="90" rx="12" />
+            <text class="label" x="960" y="184" text-anchor="middle">front end</text>
+            <text class="note" x="960" y="210" text-anchor="middle">Caddy</text>
+            <text class="note" x="960" y="232" text-anchor="middle">/.well-known/packslip/…</text>
+            <rect class="box swap" x="0" y="300" width="330" height="100" rx="12" />
+            <text class="label" x="165" y="334" text-anchor="middle">each repo</text>
+            <text class="note" x="165" y="360" text-anchor="middle">pins in config.toml</text>
+            <text class="note" x="165" y="382" text-anchor="middle">check:standards in CI</text>
+            <rect class="box core" x="420" y="300" width="280" height="100" rx="12" />
+            <text class="label" x="560" y="334" text-anchor="middle">mise</text>
+            <text class="note" x="560" y="360" text-anchor="middle">lock · install</text>
+            <text class="note" x="560" y="382" text-anchor="middle">postinstall copies files</text>
+            <rect class="box swap" x="800" y="300" width="320" height="100" rx="12" />
+            <text class="label" x="960" y="334" text-anchor="middle">Renovate</text>
+            <text class="note" x="960" y="360" text-anchor="middle">regex manager</text>
+            <text class="note" x="960" y="382" text-anchor="middle">custom datasource</text>
+            <path class="arrow" d="M192,45 L248,45" />
+            <path class="arrow" d="M492,45 L548,45" />
+            <path class="arrow" d="M742,45 L798,45" />
+            <path class="arrow" d="M492,190 L590,94" />
+            <path class="arrow dashed" d="M645,92 L645,148" />
+            <path class="arrow" d="M960,92 L960,148" />
+            <path class="arrow" d="M702,320 L828,244" />
+            <path class="arrow" d="M960,298 L960,244" />
+            <path class="arrow" d="M418,350 L334,350" />
+            <path class="arrow" d="M960,402 L960,428 L165,428 L165,404" />
+            <text class="note" x="562" y="447" text-anchor="middle">pull request: bump the pin</text>
+            <text class="note" x="376" y="340" text-anchor="middle">copies</text>
+        </svg>
+        <aside class="notes">
+          <p>
+            The top row is releasing, left to right,
+            and the bottom row is each repo taking a release.
+          </p>
+          <p>
+            Only two pieces are load-bearing:
+            mise, for its packslip backend, postinstall hook, config fragments and lockfile,
+            and packslip, the signed release format mise verifies.
+          </p>
+          <p>
+            Everything dashed is ours by circumstance.
+            The forge needs to give CI jobs an OIDC ID token
+            and let you serve a well-known path on its name;
+            on GitHub or GitLab, packslip needs no list hosting at all.
+            The store needs releases that can't be overwritten and an OIDC sign-in for CI,
+            so S3 or R2 would do.
+            Any reverse proxy can be the front end,
+            and any secret store can hold the key.
+          </p>
+          <p>
+            Renovate is mostly swappable:
+            its custom datasource is what reads the release list,
+            and without it, a scheduled <code>mise outdated</code> does the job.
+            The transparency log is optional,
+            but it gives mise a trustworthy time for each release.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 4 -->
+      <section class="slide">
+        <h2>How big is a release?</h2>
+        <div class="three">
+          <div class="card" data-step>
+            <h3>A · one tarball of everything</h3>
+            <ul class="small">
+              <li>One pin, one version line</li>
+              <li>A repo with no Go still needs a selector</li>
+              <li><span class="no">Every change bumps every repo</span></li>
+            </ul>
+          </div>
+          <div class="card" data-step>
+            <h3>B · one project per file</h3>
+            <ul class="small">
+              <li>A repo takes exactly what it uses</li>
+              <li><span class="no">Files that must agree can be pinned apart</span></li>
+              <li>About 40 version lines</li>
+            </ul>
+          </div>
+          <div class="card chosen" data-step>
+            <h3>C · one project per unit</h3>
+            <ul class="small">
+              <li>A unit: files that refer to each other</li>
+              <li><span class="yes">They release together</span></li>
+              <li><span class="yes">Go changes move only Go repos</span></li>
+            </ul>
+          </div>
+        </div>
+        <pre data-step><code>units/
+  base/  pipeline/  release/
+  markdown/  yaml/  toml/  json/  shell/  go/
+<span class="c">  # units/go/.config/golangci.yaml ships as .config/golangci.yaml</span></code></pre>
+        <aside class="notes">
+          <p>The first design question is granularity.</p>
+          <p>
+            One big tarball is simplest to release,
+            but every change bumps every repo,
+            and a repo with no Go has to filter out Go's files somehow.
+          </p>
+          <p>
+            One project per file is precise,
+            but Go's mise fragment installs the tools its hk step runs,
+            so pinning them apart lets a repo lint with a tool it never installed.
+          </p>
+          <p>
+            A unit is the set of files that refer to each other.
+            Nine of them.
+            The directory under <code>units/</code> is the mapping:
+            each file sits at the path it takes in a repo,
+            so nothing else has to declare it.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 5 -->
+      <section class="slide">
+        <h2>Releasing a unit</h2>
+        <svg class="diagram" viewBox="-2 -2 1124 304" role="img" aria-label="Release pipeline from commit to signed release list">
+          <g>
+            <rect class="box" x="0" y="40" width="160" height="90" rx="12" />
+            <text class="label" x="80" y="80" text-anchor="middle">commit</text>
+            <text class="note" x="80" y="108" text-anchor="middle">feat: / fix:</text>
+          </g>
+          <path class="arrow" d="M162,85 L188,85" />
+          <g>
+            <rect class="box" x="190" y="40" width="170" height="90" rx="12" />
+            <text class="label" x="275" y="80" text-anchor="middle">git-cliff</text>
+            <text class="note" x="275" y="108" text-anchor="middle">go-v0.2.0</text>
+          </g>
+          <path class="arrow" d="M362,85 L388,85" />
+          <g>
+            <rect class="box" x="390" y="40" width="170" height="90" rx="12" />
+            <text class="label" x="475" y="80" text-anchor="middle">tarball</text>
+            <text class="note" x="475" y="108" text-anchor="middle">reproducible</text>
+          </g>
+          <path class="arrow" d="M562,85 L588,85" />
+          <g>
+            <rect class="box hot" x="590" y="40" width="170" height="90" rx="12" />
+            <text class="label" x="675" y="80" text-anchor="middle">sign</text>
+            <text class="note" x="675" y="108" text-anchor="middle">packslip bundle</text>
+          </g>
+          <path class="arrow" d="M762,85 L788,85" />
+          <g>
+            <rect class="box cool" x="790" y="40" width="160" height="90" rx="12" />
+            <text class="label" x="870" y="80" text-anchor="middle">store</text>
+            <text class="note" x="870" y="108" text-anchor="middle">immutable</text>
+          </g>
+          <path class="arrow" d="M952,85 L978,85" />
+          <g>
+            <rect class="box hot" x="980" y="40" width="140" height="90" rx="12" />
+            <text class="label" x="1050" y="80" text-anchor="middle">re-sign</text>
+            <text class="note" x="1050" y="108" text-anchor="middle">release list</text>
+          </g>
+          <text class="note" x="0" y="190">tag:  &lt;unit&gt;-v&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt;</text>
+          <text class="note" x="0" y="220">git-cliff --tag-pattern '^go-v' --include-path 'units/go/**'</text>
+          <text class="note" x="0" y="250">git archive --mtime=1970-01-01T00:00:00Z "go-v0.2.0:units/go" | gzip -n -9</text>
+        </svg>
+        <ul class="small">
+          <li>Each unit is its <strong>own version line</strong>; one CI run releases every unit that changed</li>
+          <li>Built twice, a release has <strong>one digest</strong>, so a failed publish can simply rerun</li>
+        </ul>
+        <aside class="notes">
+          <p>
+            Releasing reuses the ordinary release job:
+            conventional commits,
+            git-cliff working out the next version.
+          </p>
+          <p>
+            The only twist is that each directory under <code>units/</code> is a separate version line.
+            git-cliff gets a tag pattern and an include path per unit,
+            so a fix to Go's lint config bumps <code>go</code> and nothing else.
+          </p>
+          <p>
+            The tarball is reproducible:
+            <code>git archive</code> of the unit's tree, so tracked files only and no commit id,
+            one fixed time for every entry,
+            and gzip without a name or timestamp.
+            That matters because the store refuses to replace a release,
+            so a retry has to produce byte-identical output.
+          </p>
+          <p>Then the bundle is signed, both are uploaded, and the unit's release list is re-signed.</p>
+        </aside>
+      </section>
+
+      <!-- 6 -->
+      <section class="slide">
+        <h2>A name is a location, not a bucket</h2>
+        <div class="cols wide-left">
+          <svg class="diagram" viewBox="-2 -2 644 364" role="img" aria-label="The forge's well-known path is served from an artifact store">
+            <rect class="box" x="0" y="20" width="200" height="70" rx="12" />
+            <text class="label" x="100" y="62" text-anchor="middle">mise</text>
+            <path class="arrow" d="M202,55 L268,55" />
+            <rect class="box hot" x="270" y="10" width="370" height="90" rx="12" />
+            <text class="label" x="455" y="45" text-anchor="middle">forge front end</text>
+            <text class="note" x="455" y="75" text-anchor="middle">/.well-known/packslip/…</text>
+            <path class="arrow" d="M380,102 L300,200" />
+            <path class="arrow" d="M530,102 L560,200" />
+            <rect class="box cool" x="190" y="205" width="220" height="90" rx="12" />
+            <text class="label" x="300" y="240" text-anchor="middle">releases</text>
+            <text class="note" x="300" y="270" text-anchor="middle">immutable · 1 year</text>
+            <rect class="box cool" x="440" y="205" width="200" height="90" rx="12" />
+            <text class="label" x="540" y="240" text-anchor="middle">lists</text>
+            <text class="note" x="540" y="270" text-anchor="middle">replaced · 5 min</text>
+            <text class="note" x="415" y="335" text-anchor="middle">artifact store (OpenArtifact)</text>
+          </svg>
+          <ul class="small">
+            <li>Units are named under the forge:<br /><code>forge.example.com/acme/standards/go</code></li>
+            <li data-step>packslip finds a signed <strong>release list</strong> at a well-known path on that host</li>
+            <li data-step>The front end answers those paths from the store, so storage can move <strong>without touching a pin</strong></li>
+          </ul>
+        </div>
+        <aside class="notes">
+          <p>
+            packslip names a project by where it lives.
+            For a host it doesn't know, like a self-hosted Forgejo,
+            it looks for a release list under <code>/.well-known/packslip/</code> on that host.
+          </p>
+          <p>
+            The forge's name is already permanent:
+            Go module paths and every remote use it.
+            So naming the units after the forge adds no new name to keep forever.
+          </p>
+          <p>
+            A reverse proxy rule maps those paths to two repositories in the artifact store.
+            Releases are immutable and cached for a year;
+            lists are the one thing that changes, so they're cached for five minutes.
+            Cache headers only go on successes,
+            so a 404 before publish can't stick.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 7 -->
+      <section class="slide">
+        <h2>Trust: who signed this?</h2>
+        <div class="cols">
+          <div class="card">
+            <h3>Signing</h3>
+            <ul class="small">
+              <li>An Ed25519 key from <code>packslip keygen</code></li>
+              <li>The private half is one CI secret, written to a temp file only while signing</li>
+              <li>Each signature is recorded in Sigstore's public transparency log</li>
+              <li><span class="no">Keyless Sigstore isn't open to a self-hosted forge</span>: its certificate authority only accepts identity tokens from the CI providers it trusts, such as GitHub Actions</li>
+            </ul>
+          </div>
+          <div class="card" data-step>
+            <h3>Uploading</h3>
+            <ul class="small">
+              <li>No stored credential for the store</li>
+              <li>The job asks the forge for an <strong>OIDC ID token</strong></li>
+              <li>The store trades it for a 15-minute token, only if:</li>
+            </ul>
+            <table>
+              <tr><th>claim</th><th>must be</th></tr>
+              <tr><td><code>repository</code></td><td><code>acme/standards</code></td></tr>
+              <tr><td><code>ref</code></td><td><code>refs/heads/main</code></td></tr>
+            </table>
+          </div>
+        </div>
+        <aside class="notes">
+          <p>
+            A name under your own forge implies no signer,
+            so the releases carry a plain Ed25519 signature,
+            and every consumer pins the public key.
+          </p>
+          <p>
+            Keyless signing would be nicer,
+            but public Sigstore only issues certificates to identity providers it's configured for,
+            and a self-hosted Forgejo isn't one.
+            The signatures still go into Sigstore's public transparency log,
+            which also gives mise a trustworthy time for each release.
+          </p>
+          <p>
+            Uploading uses OIDC instead of a secret:
+            Forgejo issues the job an ID token,
+            and the artifact store's trust policy accepts it only from this repo's main branch,
+            for an account that can only write under this repo's paths.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 8 -->
+      <section class="slide">
+        <h2>The pin</h2>
+        <pre class="tight"><code><span class="c"># .config/mise/config.toml</span>
+[tools.<span class="s">"packslip:forge.example.com/acme/standards/base"</span>]
+<span class="k">version</span>     = <span class="s">"0.1.1"</span>
+<span class="k">pubkey</span>      = <span class="s">"RWS…the key line of release.pub…"</span>
+<span class="k">postinstall</span> = { run = <span class="s">'cp -R "$MISE_TOOL_INSTALL_PATH/files/." "$MISE_PROJECT_ROOT/"'</span>, when = <span class="s">"always"</span> }</code></pre>
+        <ul class="small">
+          <li data-step><code>pubkey</code> is the signer: mise refuses a list or release signed by any other key</li>
+          <li data-step><code>postinstall</code> copies the unit's files into the repo</li>
+          <li data-step><code>when = "always"</code> copies on every install, even when CI restored the tool from cache</li>
+          <li data-step>The pins live in <code>config.toml</code>, which no unit ships, so a unit never overwrites them</li>
+        </ul>
+        <aside class="notes">
+          <p>This is the whole consumer side: one table per unit.</p>
+          <p>
+            The pubkey is the key's line itself, not a path,
+            because mise resolves relative paths from wherever it runs.
+            Because the pin names the signer,
+            a first install asks no questions, in CI or anywhere else.
+          </p>
+          <p>
+            The postinstall hook is what turns "a tool" into "files in my repo".
+            It runs on every install, not just the first,
+            so a CI job that restored mise's cache still gets the files copied.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 9 -->
+      <section class="slide">
+        <h2>Install, lock, commit</h2>
+        <div class="cols">
+          <pre><code>$ mise lock
+$ mise install
+$ git status --short
+ M .config/mise/mise.lock
+ M .config/mise/conf.d/base.toml
+?? .config/mise/tasks/check/standards
+?? .config/typos-base.toml
+ …</code></pre>
+          <ul class="small">
+            <li><code>mise.lock</code> records each release's <strong>digest and size</strong></li>
+            <li data-step><code>mise install --locked</code> installs the same bytes everywhere</li>
+            <li data-step>The files are <strong>committed</strong>: Forgejo reads workflows from the repo, and most tools read config from fixed paths</li>
+          </ul>
+        </div>
+        <aside class="notes">
+          <p>
+            Setting up a repo is three steps:
+            add the pins,
+            run <code>mise lock</code> and <code>mise install</code>,
+            and commit what they wrote.
+          </p>
+          <p>
+            You might ask why commit installed files at all.
+            The CI system reads workflow files from the repo before anything runs,
+            and most linters look for their config at a fixed path.
+            So the files have to be there in git.
+            The pin is what makes them reproducible, and the next slide is how we keep them honest.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 10 -->
+      <section class="slide">
+        <h2>The repo keeps what's its own</h2>
+        <p class="sub">The copy overwrites every file it ships, so no shipped file holds a repo's own entries.</p>
+        <table>
+          <tr><th>Tool</th><th>Shipped</th><th>The repo's own</th><th>How both are read</th></tr>
+          <tr><td>mise</td><td><code>conf.d/base.toml</code>, …</td><td><code>config.toml</code></td><td>fragments, then <code>config.toml</code> over them</td></tr>
+          <tr><td>hk</td><td><code>hk.pkl</code>, <code>hk.d/go.pkl</code></td><td><code>hk.d/project.pkl</code></td><td><code>hk.pkl</code> imports every module</td></tr>
+          <tr><td>typos</td><td><code>typos-base.toml</code></td><td><code>.typos.toml</code></td><td>nearest config, then <code>--config</code> over it</td></tr>
+          <tr><td>git</td><td><code>.config/.gitignore</code></td><td><code>.gitignore</code></td><td>every <code>.gitignore</code> in the tree</td></tr>
+        </table>
+        <aside class="notes">
+          <p>
+            The rule that makes this work:
+            a shipped file is never edited in a repo.
+          </p>
+          <p>
+            Every tool here already has a way to layer two configs,
+            so each one gets a shipped file and a repo-owned file beside it.
+            The shipped file takes a name the tool won't discover on its own where needed,
+            like <code>typos-base.toml</code>,
+            and the wrapper passes it explicitly.
+          </p>
+          <p>
+            Finding that layering mechanism for each tool was most of the design work.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 11 -->
+      <section class="slide">
+        <h2>Drift fails CI</h2>
+        <div class="cols">
+          <div>
+            <pre><code>- name: <span class="s">"Standards"</span>
+  if: <span class="s">"!cancelled()"</span>
+  run: <span class="s">"mise run check:standards"</span></code></pre>
+          </div>
+          <ul class="small">
+            <li>Compares every file in each pinned unit with the commit under test: the pull request's head, then <code>main</code> after the merge</li>
+            <li data-step>Reads the <strong>commit</strong>, not the working tree: installing may already have overwritten a local edit</li>
+            <li data-step>A shipped file edited in a repo <span class="no">fails</span>, and the edit belongs upstream</li>
+            <li data-step>The task ships in <code>base</code>, so every repo has it</li>
+          </ul>
+        </div>
+        <aside class="notes">
+          <p>
+            This is what replaces "please don't edit the shared files".
+            The check installs the pinned units and compares each one's files with what's committed.
+          </p>
+          <p>
+            In CI that's the commit the run checked out:
+            on a pull request, the head of its branch,
+            and after the merge, the new commit on main, which the push runs it on again.
+          </p>
+          <p>
+            It reads the commit, not the working tree,
+            because <code>mise install</code> on a laptop silently copies the pinned file over any local edit.
+            Comparing the working tree would pass exactly when it shouldn't.
+          </p>
+          <p>
+            So the only way to change a shipped file is to change it in the standards repo and release it.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 12 -->
+      <section class="slide">
+        <h2>Updates: Renovate reads the signed list</h2>
+        <div class="cols wide-left">
+          <pre class="tight"><code>customDatasources: {
+  <span class="s">"packslip-standards"</span>: {
+    defaultRegistryUrlTemplate:
+      <span class="s">"https://forge…/.well-known/packslip/</span>
+<span class="s">         {{packageName}}.json"</span>,
+    transformTemplates: [
+      <span class="s">'{"releases": [$eval($base64decode(</span>
+<span class="s">         dsseEnvelope.payload)).predicate.releases.{</span>
+<span class="s">         "version": version,</span>
+<span class="s">         "releaseTimestamp": published_at}]}'</span>,
+    ],
+  },
+}</code></pre>
+          <ul class="small">
+            <li>Renovate's mise manager knows no <code>packslip:</code> backend</li>
+            <li data-step>A <strong>regex manager</strong> finds the pin tables</li>
+            <li data-step>A <strong>custom datasource</strong> reads the same release list mise trusts</li>
+            <li data-step>Its PR moves <strong>only the pin</strong></li>
+          </ul>
+        </div>
+        <aside class="notes">
+          <p>
+            Renovate skips the pins as an unsupported datasource,
+            so the standards ship a small preset:
+            a regex manager that finds each pin's table in <code>config.toml</code>,
+            and a custom datasource.
+          </p>
+          <p>
+            The datasource reads the release list itself, the same one mise reads,
+            so Renovate offers exactly the releases a pin can install.
+            The list is an in-toto statement in a DSSE envelope;
+            JSONata's <code>$base64decode</code> unwraps the payload.
+            Renovate doesn't check the signature;
+            mise does, when the pin is locked and installed.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 13 -->
+      <section class="slide">
+        <h2>Taking an update</h2>
+        <svg class="diagram" viewBox="-2 -2 1124 224" role="img" aria-label="Renovate PR, failing check, human runs mise, push, auto-merge">
+          <rect class="box" x="0" y="40" width="200" height="90" rx="12" />
+          <text class="label" x="100" y="80" text-anchor="middle">Renovate PR</text>
+          <text class="note" x="100" y="108" text-anchor="middle">pin 0.1.0 → 0.1.1</text>
+          <path class="arrow" d="M202,85 L238,85" />
+          <rect class="box" x="240" y="40" width="200" height="90" rx="12" style="stroke: var(--bad)" />
+          <text class="label" x="340" y="80" text-anchor="middle">checks fail</text>
+          <text class="note" x="340" y="108" text-anchor="middle">no lock, no files</text>
+          <path class="arrow" d="M442,85 L478,85" />
+          <rect class="box hot" x="480" y="40" width="240" height="90" rx="12" />
+          <text class="label" x="600" y="80" text-anchor="middle">you, on the branch</text>
+          <text class="note" x="600" y="108" text-anchor="middle">mise lock · mise install</text>
+          <path class="arrow" d="M722,85 L758,85" />
+          <rect class="box" x="760" y="40" width="140" height="90" rx="12" />
+          <text class="label" x="830" y="92" text-anchor="middle">push</text>
+          <path class="arrow" d="M902,85 L938,85" />
+          <rect class="box" x="940" y="40" width="180" height="90" rx="12" style="stroke: var(--good)" />
+          <text class="label" x="1030" y="80" text-anchor="middle">auto-merge</text>
+          <text class="note" x="1030" y="108" text-anchor="middle">once green</text>
+          <text class="note" x="560" y="190" text-anchor="middle">Renovate runs mise in safe mode: no postinstall, so it can't add the files</text>
+        </svg>
+        <ul class="small">
+          <li>Offered <strong>three days</strong> after release (the forge's Renovate wait)</li>
+          <li data-step>The push ends Renovate's management of the branch, but not the scheduled merge</li>
+          <li data-step>Sooner: <code>mise outdated</code>, then <code>mise upgrade --bump</code></li>
+        </ul>
+        <aside class="notes">
+          <p>
+            Here's the one manual step, and it's deliberate.
+            Renovate runs mise with safe mode on,
+            which skips postinstall hooks,
+            because a hook is arbitrary code.
+            So Renovate can move the pin, but it can't produce the files or the lock entry.
+          </p>
+          <p>
+            The PR's checks fail until someone checks out the branch,
+            runs <code>mise lock</code> and <code>mise install</code>,
+            and pushes.
+            A push doesn't cancel the forge's scheduled auto-merge,
+            so it lands as soon as checks are green.
+          </p>
+          <p>The failing check is the gate; there's nothing to turn off.</p>
+        </aside>
+      </section>
+
+      <!-- 14 -->
+      <section class="slide">
+        <h2>Eating our own cooking</h2>
+        <ul class="small">
+            <li>The standards repo <strong>pins its own units</strong>, installed from their releases like any other repo's</li>
+            <li data-step><code>units/</code> is the source; <code>check:standards</code> fails if the installed copies differ from it</li>
+            <li data-step>Renovate bumps tool versions in <code>units/</code> only, never in the installed copies</li>
+        </ul>
+        <pre data-step><code><span class="c">// .forgejo/renovate.json5</span>
+ignorePaths: [
+  <span class="s">".config/{hk.pkl,hk.d/**,mise/conf.d/**}"</span>,
+  <span class="s">".forgejo/workflows/{check,deploy,pipeline,release}.yaml"</span>,
+]</code></pre>
+        <aside class="notes">
+          <p>
+            The standards repo is also a consumer.
+            Its own <code>.config/</code> is installed from the released units,
+            so the first thing to break on a bad release is the repo that made it.
+          </p>
+          <p>
+            Renovate must not bump the installed copies,
+            or they'd drift from <code>units/</code> and fail the check.
+            So the copies are ignored, and the bump arrives with the next release.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 15 -->
+      <section class="slide">
+        <h2>Things we learned the hard way</h2>
+        <div class="lesson">
+          <div class="card">
+            <h3>Renovate <code>ignorePaths</code> also matches substrings</h3>
+            <p>A plain <code>.config/hk.pkl</code> also ignores <code>units/base/.config/hk.pkl</code>. Every pattern needs a glob character.</p>
+          </div>
+          <div class="card" data-step>
+            <h3>Pin the tool that reads the files</h3>
+            <p><code>min_version = "2026.11.15"</code> in the base unit: older mise can't read a version 5 lockfile, so it stops early with a clear message.</p>
+          </div>
+          <div class="card" data-step>
+            <h3>No lockfile beside the source</h3>
+            <p>Renovate looks for <code>mise.lock</code> next to a config. Under <code>units/</code> there is none, so it bumps the TOML alone, which is right.</p>
+          </div>
+          <div class="card" data-step>
+            <h3>Two release-age waits</h3>
+            <p>Renovate waits 3 days; mise's <code>minimum_release_age</code> is 24 hours. An exact pin skips mise's wait.</p>
+          </div>
+        </div>
+        <aside class="notes">
+          <p>
+            A few things the docs didn't tell us.
+            <code>ignorePaths</code> matches a pattern as a glob <em>or</em> as a plain substring,
+            so a glob character is what stops the source copies being ignored too.
+          </p>
+          <p>
+            The base unit sets <code>min_version</code> on mise,
+            because a newer mise writes a lockfile format an older one refuses.
+            Better a clear "upgrade mise" than a parse error.
+          </p>
+          <p>
+            And mise and Renovate each have their own minimum release age;
+            it's worth knowing which one is holding an update back.
+          </p>
+        </aside>
+      </section>
+
+      <!-- 16 -->
+      <section class="slide">
+        <h2>Do it yourself</h2>
+        <ol class="checklist">
+          <li>Split the shared files into units<span class="where">units/&lt;unit>/&lt;path in a repo&gt;</span></li>
+          <li>Give each repo-owned entry a file of its own<span class="where">config.toml · project.pkl · .typos.toml</span></li>
+          <li>Generate a signing key<span class="where">packslip keygen · private half as one CI secret</span></li>
+          <li>Release each unit on its own version line<span class="where">git-cliff --tag-pattern · git archive | gzip -n</span></li>
+          <li>Store releases immutably, lists replaceably<span class="where">CI uploads through OIDC, no stored credential</span></li>
+          <li>Serve the well-known path from your forge's name<span class="where">/.well-known/packslip/&lt;owner&gt;/&lt;repo&gt;/&lt;unit&gt;.json</span></li>
+          <li>Pin the units in each repo<span class="where">version · pubkey · postinstall when="always"</span></li>
+          <li>Fail CI on drift, and let Renovate propose bumps<span class="where">check:standards · regex manager + custom datasource</span></li>
+        </ol>
+        <aside class="notes">
+          <p>If you want to do this for your own standards, these are the steps in order.</p>
+          <p>
+            The two that take the most thought are the first two:
+            finding the units,
+            and giving every tool a place for the repo's own entries,
+            so a shipped file never needs editing.
+          </p>
+          <p>Everything after that is plumbing that already exists.</p>
+        </aside>
+      </section>
+
+      <!-- 17 -->
+      <section class="slide center">
+        <h2>Thanks</h2>
+        <ul class="small">
+          <li>mise: <a href="https://mise.jdx.dev">mise.jdx.dev</a></li>
+          <li>packslip: <a href="https://packslip.dev">packslip.dev</a></li>
+          <li>Renovate custom managers: <a href="https://docs.renovatebot.com/modules/manager/regex/">docs.renovatebot.com/modules/manager/regex</a></li>
+          <li>Renovate custom datasources: <a href="https://docs.renovatebot.com/modules/datasource/custom/">docs.renovatebot.com/modules/datasource/custom</a></li>
+        </ul>
+        <aside class="notes">
+          <p>
+            Everything here is built from public tools:
+            mise and packslip for the releases and pins,
+            and Renovate's custom managers and datasources for the updates.
+          </p>
+        </aside>
+      </section>
+    </main>
+    <script src="deck.js"></script>
+  </body>
+</html>
