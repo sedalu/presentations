@@ -191,6 +191,11 @@ pre.tight {
   font-size: 16px;
 }
 
+pre.tiny {
+  font-size: 14px;
+  padding: 16px 20px;
+}
+
 pre code {
   background: none;
   border: 0;
@@ -227,9 +232,21 @@ a {
   grid-template-columns: 3fr 2fr;
 }
 
+/* For code too wide for wide-left: two thirds to the code. */
+.cols.code-left {
+  grid-template-columns: 2fr 1fr;
+}
+
 .grow {
   flex: 1;
   min-height: 0;
+}
+
+/* Code blocks one above another in a column. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .card {
@@ -278,6 +295,17 @@ th {
 
 td code {
   font-size: 0.8em;
+}
+
+/* A table with more rows than the default spacing fits. */
+table.dense {
+  font-size: 18px;
+}
+
+table.dense th,
+table.dense td {
+  padding: 6px 14px;
+  vertical-align: top;
 }
 
 .yes {
