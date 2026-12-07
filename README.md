@@ -42,9 +42,7 @@ and needs no build or server: open it straight from disk.
   Home and End jump to the first and last.
 - `o` shows every slide; click one to open it.
 - The address ends in `#/<n>`, so a reload or a shared link keeps the place.
-- Opened with `?notes` (`index.html?notes`), the page is the speaker view:
-  the slide, its notes, the next slide's title, and a clock from the first key pressed.
-  Every other window of the deck follows it.
+- Every other open window of the deck follows the one you move in.
 - Printing gives one slide per page, every step shown, so the browser's "Save as PDF" is the export.
 
 ## Mirrors

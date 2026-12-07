@@ -79,10 +79,6 @@ body {
   justify-content: center;
 }
 
-.notes {
-  display: none;
-}
-
 [data-step] {
   transition: opacity 0.2s ease;
 }
@@ -191,6 +187,15 @@ pre.tight {
   font-size: 16px;
 }
 
+pre.tiny {
+  font-size: 14px;
+  padding: 16px 20px;
+}
+
+:not(pre) > code {
+  white-space: nowrap;
+}
+
 pre code {
   background: none;
   border: 0;
@@ -227,9 +232,21 @@ a {
   grid-template-columns: 3fr 2fr;
 }
 
+/* For code too wide for wide-left: two thirds to the code. */
+.cols.code-left {
+  grid-template-columns: 2fr 1fr;
+}
+
 .grow {
   flex: 1;
   min-height: 0;
+}
+
+/* Code blocks one above another in a column. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .card {
@@ -241,6 +258,10 @@ a {
 
 .card h3 {
   margin-bottom: 8px;
+}
+
+.card > pre {
+  margin: 8px 0 14px;
 }
 
 .card p,
@@ -280,12 +301,39 @@ td code {
   font-size: 0.8em;
 }
 
+/* A table with more rows than the default spacing fits. */
+table.dense {
+  font-size: 18px;
+}
+
+table.dense th,
+table.dense td {
+  padding: 6px 14px;
+  vertical-align: top;
+}
+
 .yes {
   color: var(--good);
 }
 
 .no {
   color: var(--bad);
+}
+
+/* A partial answer in a comparison: neither yes nor no. */
+.part {
+  color: var(--muted);
+}
+
+/* A file a repo owns, among files a unit ships. */
+.own {
+  color: var(--accent);
+}
+
+/* A comparison: one row per requirement, one centered column per option. */
+table.matrix td:not(:first-child),
+table.matrix th:not(:first-child) {
+  text-align: center;
 }
 
 .lesson {
@@ -498,49 +546,6 @@ body.overview .counter {
   display: none;
 }
 
-/* Speaker view, by opening the deck with ?notes */
-
-body.speaker .deck {
-  top: 24px;
-  left: 24px;
-  transform: scale(var(--scale));
-  transform-origin: top left;
-}
-
-.speaker-panel {
-  display: none;
-}
-
-body.speaker .speaker-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  position: fixed;
-  top: 24px;
-  right: 24px;
-  bottom: 24px;
-  width: var(--panel-width, 40vw);
-  overflow: auto;
-  font-size: 22px;
-  line-height: 1.5;
-}
-
-.speaker-panel .clock {
-  font-family: var(--mono);
-  color: var(--accent);
-  font-size: 28px;
-}
-
-.speaker-panel .next {
-  color: var(--muted);
-  font-size: 18px;
-}
-
-.speaker-panel .text p {
-  font-size: 22px;
-  margin-bottom: 12px;
-}
-
 /* Printing: one slide per page, every step shown. */
 
 @media print {
@@ -576,8 +581,7 @@ body.speaker .speaker-panel {
   }
 
   .progress,
-  .counter,
-  .speaker-panel {
+  .counter {
     display: none !important;
   }
 }
